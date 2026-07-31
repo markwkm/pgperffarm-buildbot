@@ -57,12 +57,20 @@ Buildbot master configuration reads these settings from it:
     address, because SQLAlchemy 2.1 loads psycopg 3 for a plain
     ``postgresql://`` address.
 
-The Buildbot master polls postgres.git every 300 seconds.  For each new
-commit on the master branch or on a stable branch (``REL_*_STABLE``)
-that changes a file under ``src/``, it starts each test on every worker
-listed for it in *BUILDERS*.  Workers connect to the Buildbot master on
-port 9989, and each worker is set up from the `pgperffarm-worker
-<https://github.com/PGPerfFarm/pgperffarm-worker>`_ repository.
+These settings are optional:
+
+*POLL_REPO*
+    The repository that the git poller watches.  The default is
+    https://github.com/postgres/postgres.git.  An empty string disables
+    polling, so tests run only when they are forced.
+
+The Buildbot master polls the repository named by *POLL_REPO* every 300
+seconds.  For each new commit on the master branch or on a stable branch
+(``REL_*_STABLE``) that changes a file under ``src/``, it starts each
+test on every worker listed for it in *BUILDERS*.  Workers connect to
+the Buildbot master on port 9989, and each worker is set up from the
+`pgperffarm-worker <https://github.com/PGPerfFarm/pgperffarm-worker>`_
+repository.
 
 Check the configuration, create or upgrade the database, and start the
 Buildbot master from the top directory of the clone::
