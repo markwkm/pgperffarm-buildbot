@@ -1,0 +1,86 @@
+# Docker Compose test environment: one Buildbot master built from this
+# repository, a PostgreSQL server for the master's database, and two
+# workers built from the pgperffarm-worker repository.  See the
+# "Testing with Docker Compose" section in README.rst.
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: perffarm
+      POSTGRES_USER: buildbot
+      POSTGRES_PASSWORD: buildbot
+      # Keep the data directory out of the volume the image declares at
+      # /var/lib/postgresql, so that the database is stored in the
+      # container and is deleted with it.
+      PGDATA: /var/lib/pgdata
+    # Test with a localhost connection.  While the image initializes a
+    # new database, its temporary server accepts only Unix socket
+    # connections, and the master connects over the network.
+    healthcheck:
+      test: pg_isready -h localhost -U buildbot -d perffarm
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    # Publish on port 5433 because a PostgreSQL server on the host may
+    # use 5432, and on the loopback address only because the password
+    # is in this file.
+    ports:
+      - "127.0.0.1:5433:5432"
+
+  master:
+    build:
+      context: .
+      dockerfile: docker/master/Dockerfile
+    # Buildbot records each master in its database by host name and
+    # directory.  A fixed host name lets a recreated master container
+    # release the claims that the previous container held.
+    hostname: master
+    environment:
+      BUILDBOT_ADMIN: admin@example.com
+      BUILDBOT_ADMIN_PASSWORD: admin
+      BUILDBOT_URL: http://localhost:8010/
+      # Name the driver the master image installs.  For a plain
+      # postgresql:// address, SQLAlchemy 2.1 loads psycopg 3 instead.
+      DB_URL: postgresql+psycopg2://buildbot:buildbot@db/perffarm
+      # Tests attached to every worker; only dbt2 runs without the
+      # non-redistributable TPC tools.
+      TESTS: dbt2
+      WORKER_NAMES: worker1 worker2
+      WORKER_PASSWORD: secret
+      # Empty disables the git poller so starting the environment does
+      # not fetch all of postgres.git; set it to
+      # https://github.com/postgres/postgres.git to exercise polling.
+      POLL_REPO: ""
+    depends_on:
+      db:
+        condition: service_healthy
+        # Restart the master when the database container is recreated,
+        # so that upgrade-master creates the schema in the new, empty
+        # database.
+        restart: true
+    ports:
+      - "8010:8010"
+
+  worker1:
+    build: &worker-build
+      context: docker/worker
+      args:
+        WORKER_REF: main
+    environment:
+      BUILDMASTER_HOST: master
+      WORKER_NAME: worker1
+      WORKER_PASSWORD: secret
+    depends_on:
+      - master
+    shm_size: 1gb
+
+  worker2:
+    build: *worker-build
+    environment:
+      BUILDMASTER_HOST: master
+      WORKER_NAME: worker2
+      WORKER_PASSWORD: secret
+    depends_on:
+      - master
+    shm_size: 1gb

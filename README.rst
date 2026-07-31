@@ -82,4 +82,12 @@ Buildbot master from the top directory of the clone::
 Run ``buildbot upgrade-master`` again after upgrading Buildbot.  The tac
 file in the repository sets the Buildbot master's base directory to the
 clone, so the Buildbot master writes its log file, ``twistd.log``,
-there.  To stop the Buildbot master, run ``buildbot stop .``.  
+there.  To stop the Buildbot master, run ``buildbot stop .``.
+
+-----------
+Development
+-----------
+
+``DEVELOPING.rst`` describes the Docker Compose environment used to
+test changes to the Buildbot configuration and to develop tools that
+work with a Buildbot master.
