@@ -23,6 +23,9 @@ BUILDERS = {
 
 BUILDBOT_URL = os.environ.get('BUILDBOT_URL', 'http://localhost:8010/')
 
+# Do not report usage data from throwaway test containers.
+BUILDBOT_NET_USAGE_DATA = None
+
 # The database on the PostgreSQL server in the db service.
 DB_URL = os.environ.get('DB_URL',
                         'postgresql+psycopg2://buildbot:buildbot@db/perffarm')
