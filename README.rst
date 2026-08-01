@@ -64,18 +64,21 @@ These settings are optional:
     https://github.com/postgres/postgres.git.  An empty string disables
     polling, so tests run only when they are forced.
 
+*POLL_INTERVAL*
+    The number of seconds between polls.  The default is 300.
+
 *BUILDBOT_NET_USAGE_DATA*
     The level of anonymous usage data that the Buildbot master reports
     to the Buildbot project, passed to Buildbot's *buildbotNetUsageData*
     option.  The default is ``'basic'``.  ``None`` disables reporting.
 
-The Buildbot master polls the repository named by *POLL_REPO* every 300
-seconds.  For each new commit on the master branch or on a stable branch
-(``REL_*_STABLE``) that changes a file under ``src/``, it starts each
-test on every worker listed for it in *BUILDERS*.  Workers connect to
-the Buildbot master on port 9989, and each worker is set up from the
-`pgperffarm-worker <https://github.com/PGPerfFarm/pgperffarm-worker>`_
-repository.
+The Buildbot master polls the repository named by *POLL_REPO* at the
+interval set by *POLL_INTERVAL*.  For each new commit on the master
+branch or on a stable branch (``REL_*_STABLE``) that changes a file
+under ``src/``, it starts each test on every worker listed for it in
+*BUILDERS*.  Workers connect to the Buildbot master on port 9989, and
+each worker is set up from the `pgperffarm-worker
+<https://github.com/PGPerfFarm/pgperffarm-worker>`_ repository.
 
 Check the configuration, create or upgrade the database, and start the
 Buildbot master from the top directory of the clone::
