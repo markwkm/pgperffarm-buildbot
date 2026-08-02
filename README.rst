@@ -72,6 +72,14 @@ These settings are optional:
     to the Buildbot project, passed to Buildbot's *buildbotNetUsageData*
     option.  The default is ``'basic'``.  ``None`` disables reporting.
 
+*TRY_USERS*
+    A list of ``(user, password)`` tuples for the users who may submit
+    patches with ``buildbot try``.  The Buildbot master creates the try
+    scheduler only when this setting is defined and not empty.
+
+*TRY_PORT*
+    The port that the try scheduler listens on.  The default is 8031.
+
 The Buildbot master polls the repository named by *POLL_REPO* at the
 interval set by *POLL_INTERVAL*.  For each new commit on the master
 branch or on a stable branch (``REL_*_STABLE``) that changes a file
