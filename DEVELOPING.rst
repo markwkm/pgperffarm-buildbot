@@ -94,6 +94,19 @@ patch, a DBT kit patch, and a ``work_mem`` override, then verifies
 that both patches applied and that the override shows up in the
 captured ``pg_settings`` output.
 
+Testing buildbot try
+~~~~~~~~~~~~~~~~~~~~
+
+To verify patch submission with Buildbot's try command, run::
+
+    sh docker/test-try.sh
+
+The script submits a patch that creates a file under ``src/`` against a
+pinned PostgreSQL revision, running the try client inside the Buildbot
+master container, and verifies that the requested revision was checked
+out, that the source step applied the patch, and that the build read its
+parameters from the worker's test configuration.
+
 ------------------------------
 Querying the Buildbot database
 ------------------------------

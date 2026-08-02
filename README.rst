@@ -143,9 +143,25 @@ In the web interface, open the builder for the wanted test and worker
 combination (e.g. ``dbt2-worker1``), press the force button, and
 upload the encoded patch in the appropriate field.
 
-The same parameters can be supplied through the JSON-RPC API.  Log in
-first to get a session cookie, then POST a force request with the
-patch inline (``tr`` strips the newlines that JSON strings cannot
+When the Buildbot master enables it with *TRY_USERS* (see
+``settings.py.sample``), a PostgreSQL patch can also be submitted with
+Buildbot's own try command, which applies the plain, unencoded diff to
+the requested revision during checkout::
+
+    buildbot try --connect=pb --master=<buildbot-master>:8031 \
+        --username=developer --passwd=password \
+        --who=developer \
+        --branch=master --baserev=<commit> \
+        --diff=fix.patch --patchlevel=1 \
+        --builder=dbt2-worker1
+
+A try build reads its test parameters from the worker's test
+configuration files, like a polled build, and the patch applies only
+to PostgreSQL, not to the DBT kit.
+
+The force parameters can also be supplied through the JSON-RPC API.
+Log in first to get a session cookie, then POST a force request with
+the patch inline (``tr`` strips the newlines that JSON strings cannot
 carry)::
 
     curl -s -c cookies.txt -u admin@example.com \
