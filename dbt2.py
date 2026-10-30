@@ -82,8 +82,8 @@ DBT2STEPS = general.CLEANUP + \
             )] + \
         [steps.Compile(
             name="Build DBT-2",
-            command=['make', '-f', 'Makefile.cmake', 'release'],
-            workdir='dbt2',
+            command=['make'],
+            workdir='dbt2/builds/release',
             env={
                 'PATH': util.Interpolate("%(prop:builddir)s/usr/bin:${PATH}"),
                 'PGUSER': 'postgres',

@@ -60,8 +60,8 @@ DBT7STEPS = general.CLEANUP + \
             )] + \
         [steps.Compile(
             name="Build DBT-7",
-            command=['make', '-f', 'Makefile.cmake', 'release'],
-            workdir='dbt7',
+            command=['make'],
+            workdir='dbt7/builds/release',
             env={
                 'PATH': util.Interpolate("%(prop:builddir)s/usr/bin:${PATH}"),
                 },

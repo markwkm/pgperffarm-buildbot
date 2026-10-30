@@ -75,8 +75,8 @@ DBT5STEPS = general.CLEANUP + \
             )] + \
         [steps.Compile(
             name="Build DBT-5",
-            command=['make', '-f', 'Makefile.cmake', 'release'],
-            workdir='dbt5',
+            command=['make'],
+            workdir='dbt5/builds/release',
             env={'PATH': util.Interpolate(
                 "%(prop:builddir)s/usr/bin:${PATH}")},
             haltOnFailure=True,
