@@ -62,6 +62,28 @@ COPY (
               AND step_test.name = 'Performance test'
              LEFT OUTER JOIN logs AS log_test
                ON log_test.stepid = step_test.id
+        -- Skip patched builds: forced builds carry uploaded patches
+        -- as properties, and try builds attach the patch to the
+        -- build's source stamp.
+        WHERE NOT EXISTS (
+                  SELECT 1
+                  FROM build_properties AS patch
+                  WHERE patch.buildid = builds.id
+                    AND patch.name IN ('postgresql.patch', 'dbt.patch')
+                    AND patch.value <> '""'
+              )
+          AND NOT EXISTS (
+                  SELECT 1
+                  FROM buildrequests
+                       JOIN buildset_sourcestamps
+                         ON buildset_sourcestamps.buildsetid =
+                            buildrequests.buildsetid
+                       JOIN sourcestamps
+                         ON sourcestamps.id =
+                            buildset_sourcestamps.sourcestampid
+                  WHERE buildrequests.id = builds.buildrequestid
+                    AND sourcestamps.patchid IS NOT NULL
+              )
         ORDER BY builds.complete_at DESC
     )
     SELECT plant

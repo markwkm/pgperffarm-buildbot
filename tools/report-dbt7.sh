@@ -56,6 +56,28 @@ COPY (
               AND step_summary.name = 'DBT-7 Summary'
              JOIN logs AS log_summary
                ON log_summary.stepid = step_summary.id
+        -- Skip patched builds: forced builds carry uploaded patches
+        -- as properties, and try builds attach the patch to the
+        -- build's source stamp.
+        WHERE NOT EXISTS (
+                  SELECT 1
+                  FROM build_properties AS patch
+                  WHERE patch.buildid = builds.id
+                    AND patch.name IN ('postgresql.patch', 'dbt.patch')
+                    AND patch.value <> '""'
+              )
+          AND NOT EXISTS (
+                  SELECT 1
+                  FROM buildrequests
+                       JOIN buildset_sourcestamps
+                         ON buildset_sourcestamps.buildsetid =
+                            buildrequests.buildsetid
+                       JOIN sourcestamps
+                         ON sourcestamps.id =
+                            buildset_sourcestamps.sourcestampid
+                  WHERE buildrequests.id = builds.buildrequestid
+                    AND sourcestamps.patchid IS NOT NULL
+              )
         ORDER BY builds.complete_at DESC
     )
     SELECT plant
