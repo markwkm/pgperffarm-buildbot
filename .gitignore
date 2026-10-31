@@ -5,6 +5,7 @@ state.sqlite
 
 # buildbot
 http.log
+master.cfg.sample
 settings.py
 twistd.log
 twistd.pid
