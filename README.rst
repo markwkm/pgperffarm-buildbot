@@ -57,6 +57,13 @@ Buildbot master configuration reads these settings from it:
     address, because SQLAlchemy 2.1 loads psycopg 3 for a plain
     ``postgresql://`` address.
 
+    The Buildbot master stores step logs in this database uncompressed,
+    so that the text of a log can be read with SQL.  Logs that an
+    earlier configuration stored compressed stay compressed.
+    ``buildbot cleanupdb --force`` rewrites every log uncompressed and
+    then runs ``VACUUM FULL`` on the table that holds them, which locks
+    that table until the command finishes.
+
 These settings are optional:
 
 *POLL_REPO*
