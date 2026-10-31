@@ -13,7 +13,7 @@ COPY (
         SELECT workers.name AS plant
              , coalesce(btrim(branch.value, '"'), '') AS branch
              , coalesce(
-                   btrim(revision.value, '"')
+                   nullif(btrim(revision.value, '"'), '')
                  , btrim(got_revision.value, '"')
                ) AS revision
              , btrim(scale.value, '"') AS scale
@@ -22,7 +22,10 @@ COPY (
              , row_number() OVER (
                    PARTITION BY workers.name
                               , branch.value
-                              , revision
+                              , coalesce(
+                                    nullif(btrim(revision.value, '"'), '')
+                                  , btrim(got_revision.value, '"')
+                                )
                               , scale.value
                    ORDER BY builds.complete_at DESC
                ) AS latest
@@ -43,7 +46,6 @@ COPY (
              JOIN build_properties AS revision
                ON revision.buildid = builds.id
               AND revision.name = 'revision'
-              AND revision.value <> '""'
              JOIN build_properties AS got_revision
                ON got_revision.buildid = builds.id
               AND got_revision.name = 'got_revision'
