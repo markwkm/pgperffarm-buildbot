@@ -124,13 +124,8 @@ interface.  Connect as *buildbot* with password *buildbot*::
 
     psql -h localhost -p 5433 -U buildbot perffarm
 
-The report scripts in ``tools/`` run ``psql -d perffarm`` with the libpq
-connection defaults and fetch build logs from the Buildbot master's web
-interface, so set the following variables to use the compose
-environment.  *PGGITDIR* names a clone of postgres.git, which the
-scripts update and use to look up commit times.  Running the scripts
-also requires gnuplot, and they write their data files and charts to the
-current directory::
+To run the report scripts described in ``README.rst`` against the
+compose environment, set the connection variables to these values::
 
     PGHOST=localhost PGPORT=5433 PGUSER=buildbot PGPASSWORD=buildbot \
         BUILDBOTURL=http://localhost:8010 PGGITDIR=/path/to/postgres \

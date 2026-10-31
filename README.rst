@@ -212,6 +212,39 @@ only to PostgreSQL, not to the DBT kit.  To also patch the DBT kit
 or change PostgreSQL configuration parameters, use the force
 schedulers described in the previous section.
 
+------------------
+Generating reports
+------------------
+
+The scripts ``tools/report-dbt2.sh``, ``tools/report-dbt3.sh``,
+``tools/report-dbt5.sh``, and ``tools/report-dbt7.sh`` chart the results
+of each test over time.  Each script queries the Buildbot master's
+*perffarm* database for the most recent successful build of every
+combination of worker, branch, revision, and scale factor, and skips
+builds that carried a PostgreSQL or DBT kit patch.  It then fetches each
+build's results from the Buildbot master's web interface, looks up the
+commit time of each revision in a clone of postgres.git, and writes one
+PNG chart per worker and scale factor, with one line per branch.
+
+The scripts run ``psql -d perffarm`` with the libpq connection
+defaults, so set the standard libpq environment variables, such as
+*PGHOST* and *PGUSER*, to reach the database.  Two more variables
+apply:
+
+*BUILDBOTURL*
+    The URL of the Buildbot master's web interface.
+
+*PGGITDIR*
+    A clone of postgres.git, which the scripts update before they look
+    up commit times.
+
+Running the scripts also requires gnuplot.  They write their data files
+and charts to the current directory::
+
+    PGHOST=perffarm.example.com \
+        BUILDBOTURL=http://perffarm.example.com:8010 \
+        PGGITDIR=/path/to/postgres sh tools/report-dbt2.sh
+
 -----------
 Development
 -----------
