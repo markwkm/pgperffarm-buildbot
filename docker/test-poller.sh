@@ -45,17 +45,17 @@ sleep 45
 CHANGES0="$(count changes)"
 REQUESTS0="$(count buildrequests)"
 
-echo "advancing master to doc-only commit ${COMMIT_DOC}"
-advance "${COMMIT_DOC}"
+echo "advancing master to non-src/ commit ${COMMIT_NONSRC}"
+advance "${COMMIT_NONSRC}"
 wait_for_changes $(( CHANGES0 + 1 ))
 # Give the scheduler a moment to react, wrongly, to the change.
 sleep 15
 REQUESTS1="$(count buildrequests)"
 if [ "${REQUESTS1}" -ne "${REQUESTS0}" ]; then
-	echo "FAIL: the doc-only commit created a build request"
+	echo "FAIL: the non-src/ commit created a build request"
 	exit 1
 fi
-echo "PASS: the doc-only commit did not trigger a build"
+echo "PASS: the non-src/ commit did not trigger a build"
 
 echo "advancing master to src/ commit ${COMMIT_SRC}"
 advance "${COMMIT_SRC}"

@@ -75,9 +75,13 @@ Testing the git poller
 The Buildbot master image bakes a clone of postgres.git into
 ``/poll-repo`` with ``refs/heads/master`` pinned to the *POLL_BASELINE*
 build argument, and the Buildbot master polls it (see *POLL_REPO* and
-*POLL_INTERVAL* in ``compose.yaml``).  Because the clone contains
-history past the baseline, tests can advance the branch through real
-commits with ``git update-ref`` and no network access::
+*POLL_INTERVAL* in ``compose.yaml``).  The baseline is the commit that
+the REL_19_BETA1 tag names on the master branch, so that the tested
+PostgreSQL includes the ``contrib/pg_plan_advice`` module.  The test
+commits in ``docker/fixture.sh`` follow it on the master branch.
+Because the clone contains history past the baseline, tests can advance
+the branch through real commits with ``git update-ref`` and no network
+access::
 
     sh docker/test-poller.sh
 

@@ -7,12 +7,13 @@ RUN apt-get update \
 
 RUN useradd --create-home buildbot
 
-# Bake a clone of postgres.git pinned to a baseline commit for
-# exercising the git poller.  Tests advance refs/heads/master through
+# Bake a clone of postgres.git pinned to a baseline commit, by default
+# the REL_19_BETA1 commit on the master branch, for exercising the git
+# poller.  Tests advance refs/heads/master through
 # commits that are already in the pack, so no network access is needed
 # at test time.  See docker/test-poller.sh.
 ARG POSTGRES_REPO=https://github.com/postgres/postgres.git
-ARG POLL_BASELINE=85df8c5bc7fe271bd17ffa1b84b972fabf964d40
+ARG POLL_BASELINE=4b0bf0788b066a4ca1d4f959566678e44ec93422
 RUN git clone --bare --single-branch --branch master --no-tags \
                 "${POSTGRES_REPO}" /poll-repo \
         && git -C /poll-repo update-ref refs/heads/master \
