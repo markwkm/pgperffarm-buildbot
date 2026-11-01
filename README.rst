@@ -228,18 +228,21 @@ The scripts ``tools/report-dbt2.sh``, ``tools/report-dbt3.sh``,
 of each test over time.  Each script queries the Buildbot master's
 *perffarm* database for the most recent successful build of every
 combination of worker, branch, revision, and scale factor, and skips
-builds that carried a PostgreSQL or DBT kit patch.  It then fetches each
-build's results from the Buildbot master's web interface, looks up the
-commit time of each revision in a clone of postgres.git, and writes one
-PNG chart per worker and scale factor, with one line per branch.
+builds that carried a PostgreSQL or DBT kit patch.  The query reads each
+build's results and, when the build has no scale factor property, its
+scale factor from the step logs that the database stores.  The script
+then looks up the commit time of each revision in a clone of
+postgres.git, and writes one PNG chart per worker and scale factor, with
+one line per branch.
+
+The query reads the log text with SQL, so the scripts require the logs
+to be stored uncompressed, as for ``tools/etl.sh``.  A script stops with
+an error if a log that it reads is compressed.
 
 The scripts run ``psql -d perffarm`` with the libpq connection
 defaults, so set the standard libpq environment variables, such as
-*PGHOST* and *PGUSER*, to reach the database.  Two more variables
-apply:
-
-*BUILDBOTURL*
-    The URL of the Buildbot master's web interface.
+*PGHOST* and *PGUSER*, to reach the database.  One more variable
+applies:
 
 *PGGITDIR*
     A clone of postgres.git, which the scripts update before they look
@@ -248,9 +251,8 @@ apply:
 Running the scripts also requires gnuplot.  They write their data files
 and charts to the current directory::
 
-    PGHOST=perffarm.example.com \
-        BUILDBOTURL=http://perffarm.example.com:8010 \
-        PGGITDIR=/path/to/postgres sh tools/report-dbt2.sh
+    PGHOST=perffarm.example.com PGGITDIR=/path/to/postgres \
+        sh tools/report-dbt2.sh
 
 --------------------------
 Loading the data warehouse

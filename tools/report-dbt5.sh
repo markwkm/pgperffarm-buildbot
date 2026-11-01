@@ -1,33 +1,70 @@
 #!/bin/sh
 
-BUILDBOTURL="${BUILDBOTURL:-http://147.75.56.225:8010}"
 CSVEXPORT="export-dbt5.csv"
 CSVREPORT="report-dbt5.csv"
 CSVSORTED="sorted-dbt5.csv"
 PGGITDIR="${PGGITDIR:-/usr/local/src/postgres}"
 PLOTSIZE="1600,1000"
 
-psql -X -d perffarm -o "${CSVEXPORT}" << __SQL__
+# The results are read from the log text that the Buildbot database
+# stores, which works only for log chunks stored uncompressed.
+COMPRESSED="$(psql -X -At -d perffarm << '__SQL__'
+SELECT count(*)
+FROM builders
+     JOIN builds
+       ON builds.builderid = builders.id
+     JOIN steps
+       ON steps.buildid = builds.id
+      AND steps.name IN (
+          'DBT-5 Summary'
+      )
+     JOIN logs
+       ON logs.stepid = steps.id
+     JOIN logchunks
+       ON logchunks.logid = logs.id
+      AND logchunks.compressed <> 0
+WHERE builders.name = 'dbt5'
+   OR builders.name LIKE 'dbt5-%';
+__SQL__
+)"
+if [ -z "${COMPRESSED}" ]; then
+	echo "ERROR: cannot count the compressed DBT-5 log chunks" >&2
+	exit 1
+fi
+if [ "${COMPRESSED}" -ne 0 ]; then
+	echo "ERROR: ${COMPRESSED} DBT-5 log chunks are compressed;" \
+			"run \"buildbot cleanupdb --force\" to store them" \
+			"uncompressed" >&2
+	exit 1
+fi
+
+psql -X -d perffarm -o "${CSVEXPORT}" << '__SQL__'
 COPY (
-    WITH data AS (
-        SELECT workers.name AS plant
+    WITH build AS (
+        SELECT builds.complete_at
+             , workers.name AS plant
              , coalesce(btrim(branch.value, '"'), '') AS branch
              , coalesce(
                    nullif(btrim(revision.value, '"'), '')
                  , btrim(got_revision.value, '"')
                ) AS revision
              , btrim(scale.value, '"') AS scale
-             , log_summary.id AS log_summary_id
-             , row_number() OVER (
-                   PARTITION BY workers.name
-                              , branch.value
-                              , coalesce(
-                                    nullif(btrim(revision.value, '"'), '')
-                                  , btrim(got_revision.value, '"')
-                                )
-                              , scale.value
-                   ORDER BY builds.complete_at DESC
-               ) AS latest
+             , (
+                   SELECT string_agg(
+                              convert_from(logchunks.content, 'UTF8')
+                            , E'\n'
+                              ORDER BY logs.id, logchunks.first_line
+                          )
+                   FROM steps
+                        JOIN logs
+                          ON logs.stepid = steps.id
+                        JOIN logchunks
+                          ON logchunks.logid = logs.id
+                   WHERE steps.buildid = builds.id
+                     AND steps.name IN (
+                                      'DBT-5 Summary'
+                                  )
+               ) AS summary
         FROM workers
              JOIN builds
                ON builds.workerid = workers.id
@@ -51,11 +88,6 @@ COPY (
              LEFT OUTER JOIN build_properties AS scale
                ON scale.buildid = builds.id
               AND scale.name = 'customers'
-             JOIN steps AS step_summary
-               ON step_summary.buildid = builds.id
-              AND step_summary.name = 'DBT-5 Summary'
-             JOIN logs AS log_summary
-               ON log_summary.stepid = step_summary.id
         -- Skip patched builds: forced builds carry uploaded patches
         -- as properties, and try builds attach the patch to the
         -- build's source stamp.
@@ -78,60 +110,74 @@ COPY (
                   WHERE buildrequests.id = builds.buildrequestid
                     AND sourcestamps.patchid IS NOT NULL
               )
-        ORDER BY builds.complete_at DESC
+    )
+    , result AS (
+        SELECT plant
+             , branch
+             , revision
+             , complete_at
+             , (
+                   regexp_match(
+                       summary
+                     , 'Reported Throughput: +([0-9]+(\.[0-9]+)?)'
+                   )
+               )[1] AS metric
+             -- Forced builds record the scale factor as a property, and
+             -- the other builds print it in their logs.
+             , coalesce(
+                   scale
+                 , (
+                       regexp_match(
+                           summary
+                         , 'Configured Customers: +([0-9]+)'
+                       )
+                   )[1]
+               ) AS customers
+        FROM build
+        WHERE summary IS NOT NULL
+    )
+    , ranked AS (
+        SELECT result.*
+             , row_number() OVER (
+                   PARTITION BY plant, branch, revision, customers
+                   ORDER BY complete_at DESC
+               ) AS latest
+        FROM result
     )
     SELECT plant
          , branch
          , revision
-         , scale
-         , log_summary_id
-    FROM data
+         , metric
+         , customers
+    FROM ranked
     WHERE latest = 1
 )
 TO STDOUT
 (FORMAT csv, HEADER TRUE, DELIMITER ' ', NULL 'NULL');
 __SQL__
 
-HEADER="$(head -n 1 "${CSVEXPORT}") ctime metric customers"
+HEADER="$(head -n 1 "${CSVEXPORT}") ctime"
 
 (cd "${PGGITDIR}" && git fetch -q --all && git pull -q)
 
 echo "${HEADER}" > "${CSVREPORT}"
 tail -n +2 "${CSVEXPORT}" | while IFS= read -r LINE; do
 	COMMIT="$(echo "${LINE}" | cut -d " " -f 3)"
-	SCALE="$(echo "${LINE}" | cut -d " " -f 4)"
-	LOGSUMMARY="$(echo "${LINE}" | cut -d " " -f 5)"
-
 	CTIME="$(cd "${PGGITDIR}" && git show -s --format="%ct" "${COMMIT}")"
-
-	SUMMARY="$(curl --silent "${BUILDBOTURL}/api/v2/logs/${LOGSUMMARY}/raw_inline")"
-	TRTPS="$(echo "${SUMMARY}" | sed -n \
-			's/.*Reported Throughput:[ ]\+\([0-9]\+\(\.[0-9]\+\)\?\).*/\1/p')"
-
-	if [ "${SCALE}" = "NULL" ]; then
-		CUSTOMERS="$(echo "${SUMMARY}" | sed -n \
-				's/.*Configured Customers:[ ]\+\([0-9]\+\(\.[0-9]\+\)\?\).*/\1/p')"
-	else
-		CUSTOMERS="${SCALE}"
-	fi
-
-	TRTPS="${TRTPS:-NULL}"
-	CUSTOMERS="${CUSTOMERS:-NULL}"
-
-	echo "${LINE} ${CTIME} ${TRTPS} ${CUSTOMERS}" >> "${CSVREPORT}"
+	echo "${LINE} ${CTIME}" >> "${CSVREPORT}"
 done
 
 tail -n +2 "${CSVREPORT}" | sort -t " " -k 6 -n > "${CSVSORTED}"
 
 BRANCHES="$(tail -n +2 "${CSVEXPORT}" | cut -d " " -f 2 | sort -u | xargs)"
 PLANTS="$(tail -n +2 "${CSVEXPORT}" | cut -d " " -f 1 | sort -u | xargs)"
-SCALES="$(tail -n +2 "${CSVSORTED}" | cut -d " " -f 8 | sort -u | xargs)"
+SCALES="$(tail -n +2 "${CSVSORTED}" | cut -d " " -f 5 | sort -u | xargs)"
 
 TMPFILELIST=""
 for SCALE in ${SCALES}; do
 	TMPFILESCALE="$(mktemp)"
 	TMPFILELIST="${TMPFILELIST} ${TMPFILESCALE}"
-	awk -F " " "\$8 == \"${SCALE}\"" "${CSVSORTED}" >> "${TMPFILESCALE}"
+	awk -F " " "\$5 == \"${SCALE}\"" "${CSVSORTED}" >> "${TMPFILESCALE}"
 
 	for PLANT in ${PLANTS}; do
 		COUNT=0

@@ -1,34 +1,89 @@
 #!/bin/sh
 
-BUILDBOTURL="${BUILDBOTURL:-http://147.75.56.225:8010}"
 CSVEXPORT="export-dbt3.csv"
 CSVREPORT="report-dbt3.csv"
 CSVSORTED="sorted-dbt3.csv"
 PGGITDIR="${PGGITDIR:-/usr/local/src/postgres}"
 PLOTSIZE="1600,1000"
 
-psql -X -d perffarm -o "${CSVEXPORT}" << __SQL__
+# The results are read from the log text that the Buildbot database
+# stores, which works only for log chunks stored uncompressed.
+COMPRESSED="$(psql -X -At -d perffarm << '__SQL__'
+SELECT count(*)
+FROM builders
+     JOIN builds
+       ON builds.builderid = builders.id
+     JOIN steps
+       ON steps.buildid = builds.id
+      AND steps.name IN (
+          'DBT-3 Metrics'
+        , 'Performance test'
+        , 'Performance test (force)'
+      )
+     JOIN logs
+       ON logs.stepid = steps.id
+     JOIN logchunks
+       ON logchunks.logid = logs.id
+      AND logchunks.compressed <> 0
+WHERE builders.name = 'dbt3'
+   OR builders.name LIKE 'dbt3-%';
+__SQL__
+)"
+if [ -z "${COMPRESSED}" ]; then
+	echo "ERROR: cannot count the compressed DBT-3 log chunks" >&2
+	exit 1
+fi
+if [ "${COMPRESSED}" -ne 0 ]; then
+	echo "ERROR: ${COMPRESSED} DBT-3 log chunks are compressed;" \
+			"run \"buildbot cleanupdb --force\" to store them" \
+			"uncompressed" >&2
+	exit 1
+fi
+
+psql -X -d perffarm -o "${CSVEXPORT}" << '__SQL__'
 COPY (
-    WITH data AS (
-        SELECT workers.name AS plant
+    WITH build AS (
+        SELECT builds.complete_at
+             , workers.name AS plant
              , coalesce(btrim(branch.value, '"'), '') AS branch
              , coalesce(
                    nullif(btrim(revision.value, '"'), '')
                  , btrim(got_revision.value, '"')
                ) AS revision
              , btrim(scale.value, '"') AS scale
-             , log_summary.id AS log_summary_id
-             , log_test.id AS log_test_id
-             , row_number() OVER (
-                   PARTITION BY workers.name
-                              , branch.value
-                              , coalesce(
-                                    nullif(btrim(revision.value, '"'), '')
-                                  , btrim(got_revision.value, '"')
-                                )
-                              , scale.value
-                   ORDER BY builds.complete_at DESC
-               ) AS latest
+             , (
+                   SELECT string_agg(
+                              convert_from(logchunks.content, 'UTF8')
+                            , E'\n'
+                              ORDER BY logs.id, logchunks.first_line
+                          )
+                   FROM steps
+                        JOIN logs
+                          ON logs.stepid = steps.id
+                        JOIN logchunks
+                          ON logchunks.logid = logs.id
+                   WHERE steps.buildid = builds.id
+                     AND steps.name IN (
+                                      'DBT-3 Metrics'
+                                  )
+               ) AS summary
+             , (
+                   SELECT string_agg(
+                              convert_from(logchunks.content, 'UTF8')
+                            , E'\n'
+                              ORDER BY logs.id, logchunks.first_line
+                          )
+                   FROM steps
+                        JOIN logs
+                          ON logs.stepid = steps.id
+                        JOIN logchunks
+                          ON logchunks.logid = logs.id
+                   WHERE steps.buildid = builds.id
+                     AND steps.name IN (
+                                      'Performance test'
+                                      , 'Performance test (force)'
+                                  )
+               ) AS test
         FROM workers
              JOIN builds
                ON builds.workerid = workers.id
@@ -52,16 +107,6 @@ COPY (
              LEFT OUTER JOIN build_properties AS scale
                ON scale.buildid = builds.id
               AND scale.name = 'scale'
-             JOIN steps AS step_summary
-               ON step_summary.buildid = builds.id
-              AND step_summary.name = 'DBT-3 Metrics'
-             JOIN logs AS log_summary
-               ON log_summary.stepid = step_summary.id
-             LEFT OUTER JOIN steps AS step_test
-               ON step_test.buildid = builds.id
-              AND step_test.name = 'Performance test'
-             LEFT OUTER JOIN logs AS log_test
-               ON log_test.stepid = step_test.id
         -- Skip patched builds: forced builds carry uploaded patches
         -- as properties, and try builds attach the patch to the
         -- build's source stamp.
@@ -84,81 +129,95 @@ COPY (
                   WHERE buildrequests.id = builds.buildrequestid
                     AND sourcestamps.patchid IS NOT NULL
               )
-        ORDER BY builds.complete_at DESC
+    )
+    , result AS (
+        SELECT plant
+             , branch
+             , revision
+             , complete_at
+             , (
+                   regexp_match(
+                       summary
+                     , 'Composite Score: +([0-9]+(\.[0-9]+)?)'
+                   )
+               )[1] AS metric
+             , (
+                   regexp_match(
+                       summary
+                     , 'Load Test Time \(hours\): *([0-9.]+)'
+                   )
+               )[1] AS load
+             , (
+                   regexp_match(
+                       summary
+                     , 'Power Test Score: +([0-9]+(\.[0-9]+)?)'
+                   )
+               )[1] AS power
+             , (
+                   regexp_match(
+                       summary
+                     , 'Throughput Test Score: +([0-9]+(\.[0-9]+)?)'
+                   )
+               )[1] AS throughput
+             -- Forced builds record the scale factor as a property, and
+             -- the other builds print it in their logs.
+             , coalesce(
+                   scale
+                 , (
+                       regexp_match(
+                           test
+                         , 'SCALE: ([0-9]+(\.[0-9]+)?)'
+                       )
+                   )[1]
+               ) AS sf
+        FROM build
+        WHERE summary IS NOT NULL
+    )
+    , ranked AS (
+        SELECT result.*
+             , row_number() OVER (
+                   PARTITION BY plant, branch, revision, sf
+                   ORDER BY complete_at DESC
+               ) AS latest
+        FROM result
     )
     SELECT plant
          , branch
          , revision
-         , scale
-         , log_summary_id
-         , log_test_id
-    FROM data
+         , metric
+         , sf
+         , load
+         , power
+         , throughput
+    FROM ranked
     WHERE latest = 1
 )
 TO STDOUT
 (FORMAT csv, HEADER TRUE, DELIMITER ' ', NULL 'NULL');
 __SQL__
 
-HEADER="$(head -n 1 "${CSVEXPORT}") ctime metric sf load power throughput"
+HEADER="$(head -n 1 "${CSVEXPORT}") ctime"
 
 (cd "${PGGITDIR}" && git fetch -q --all && git pull -q)
 
 echo "${HEADER}" > "${CSVREPORT}"
 tail -n +2 "${CSVEXPORT}" | while IFS= read -r LINE; do
 	COMMIT="$(echo "${LINE}" | cut -d " " -f 3)"
-	SCALE="$(echo "${LINE}" | cut -d " " -f 4)"
-	LOGSUMMARY="$(echo "${LINE}" | cut -d " " -f 5)"
-	LOGTEST="$(echo "${LINE}" | cut -d " " -f 6)"
-
 	CTIME="$(cd "${PGGITDIR}" && git show -s --format="%ct" "${COMMIT}")"
-
-	METRICS="$(curl --silent \
-			"${BUILDBOTURL}/api/v2/logs/${LOGSUMMARY}/raw_inline")"
-
-	SCORE="$(echo "${METRICS}" | \
-			sed -n \
-			's/.*Composite Score:[ ]\+\([0-9]\+\(\.[0-9]\+\)\?\).*/\1/p')"
-
-	LOAD="$(echo "${METRICS}" | \
-			sed -n \
-			's/.*Load Test Time (hours):[ ]*\([0-9.]\+\).*/\1/p')"
-
-	POWER="$(echo "${METRICS}" | \
-			sed -n \
-			's/.*Power Test Score:[ ]\+\([0-9]\+\(\.[0-9]\+\)\?\).*/\1/p')"
-
-	THROUGHPUT="$(echo "${METRICS}" | \
-			sed -n \
-			's/.*Throughput Test Score:[ ]\+\([0-9]\+\(\.[0-9]\+\)\?\).*/\1/p')"
-
-	if [ "${SCALE}" = "NULL" ]; then
-		SF="$(curl --silent "${BUILDBOTURL}/api/v2/logs/${LOGTEST}/raw_inline" \
-				| sed -n 's/.*SCALE: \([0-9]\+\(\.[0-9]\+\)\?\).*/\1/p')"
-	else
-		SF="${SCALE}"
-	fi
-
-	SCORE="${SCORE:-NULL}"
-	SF="${SF:-NULL}"
-	LOAD="${LOAD:-NULL}"
-	POWER="${POWER:-NULL}"
-	THROUGHPUT="${THROUGHPUT:-NULL}"
-
-	echo "${LINE} ${CTIME} ${SCORE} ${SF} ${LOAD} ${POWER} ${THROUGHPUT}" >> \
-			"${CSVREPORT}"
+	echo "${LINE} ${CTIME}" >> "${CSVREPORT}"
 done
 
-tail -n +2 "${CSVREPORT}" | sort -t " " -k 7 -n > "${CSVSORTED}"
+tail -n +2 "${CSVREPORT}" | sort -t " " -k 9 -n > "${CSVSORTED}"
 
 BRANCHES="$(tail -n +2 "${CSVEXPORT}" | cut -d " " -f 2 | sort -u | xargs)"
 PLANTS="$(tail -n +2 "${CSVEXPORT}" | cut -d " " -f 1 | sort -u | xargs)"
-SCALES="$(tail -n +2 "${CSVSORTED}" | cut -d " " -f 9 | sort -u | xargs)"
+SCALES="$(tail -n +2 "${CSVSORTED}" | cut -d " " -f 5 | sort -u | xargs)"
 
 TMPFILELIST=""
 for SCALE in ${SCALES}; do
 	TMPFILESCALE="$(mktemp)"
 	TMPFILELIST="${TMPFILELIST} ${TMPFILESCALE}"
-	awk -F " " "\$9 == \"${SCALE}\"" "${CSVSORTED}" >> "${TMPFILESCALE}"
+	awk -F " " "\$5 == \"${SCALE}\"" "${CSVSORTED}" >> "${TMPFILESCALE}"
 
 	for PLANT in ${PLANTS}; do
 		COUNT=0

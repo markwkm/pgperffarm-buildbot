@@ -154,8 +154,7 @@ To run the report scripts described in ``README.rst`` against the
 compose environment, set the connection variables to these values::
 
     PGHOST=localhost PGPORT=5433 PGUSER=buildbot PGPASSWORD=buildbot \
-        BUILDBOTURL=http://localhost:8010 PGGITDIR=/path/to/postgres \
-        sh tools/report-dbt2.sh
+        PGGITDIR=/path/to/postgres sh tools/report-dbt2.sh
 
 The data warehouse described in ``README.rst`` can be created in the
 same server.  The Buildbot master image contains a bare clone of
