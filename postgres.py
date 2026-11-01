@@ -97,6 +97,32 @@ PGINSTALL = [
             command=['make', 'install'],
             haltOnFailure=True,
             ),
+        # The top-level make targets skip contrib/, so build and install
+        # the contrib modules that the tests load separately.  A branch
+        # that predates a module skips it instead of failing:
+        # auto_explain first appeared in PostgreSQL 8.4, and
+        # pg_plan_advice in PostgreSQL 19.  The if command exits with
+        # status 0 when the directory is missing.
+        steps.Compile(
+            name="Build & install auto_explain",
+            command=[
+                '/bin/sh', '-c',
+                'if [ -d contrib/auto_explain ]; then '
+                'make -C contrib/auto_explain install; '
+                'fi',
+                ],
+            haltOnFailure=True,
+            ),
+        steps.Compile(
+            name="Build & install pg_plan_advice",
+            command=[
+                '/bin/sh', '-c',
+                'if [ -d contrib/pg_plan_advice ]; then '
+                'make -C contrib/pg_plan_advice install; '
+                'fi',
+                ],
+            haltOnFailure=True,
+            ),
     ]
 
 PGSTART = [
