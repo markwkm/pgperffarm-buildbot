@@ -11,7 +11,8 @@ PGGITDIR="${PGGITDIR:-/usr/local/src/postgres}"
 SQLDIR="$(cd "$(dirname "${0}")/../warehouse" && pwd)"
 
 # The steps whose logs the transformations parse.
-STEPS="'DBT-2 Summary', 'Performance test', 'Performance test (force)'"
+STEPS="'DBT-2 Summary', 'DBT-5 Summary', 'Performance test',
+		'Performance test (force)'"
 
 source_psql()
 {
@@ -163,6 +164,7 @@ FROM staging.build
 WHERE buildid NOT IN (SELECT build_id FROM fact_build);
 \\i '${SQLDIR}/load.sql'
 \\i '${SQLDIR}/dbt2.sql'
+\\i '${SQLDIR}/dbt5.sql'
 UPDATE etl.state SET last_buildid = greatest(last_buildid, ${NEXTBUILDID});
 COMMIT;
 __SQL__

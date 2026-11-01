@@ -260,7 +260,8 @@ The script ``tools/etl.sh`` copies the results that the Buildbot master
 records into a separate PostgreSQL database that is organized as a star
 schema.  The fact tables hold the measurements, and the dimension tables
 hold the workers, branches, commits, dates, build kinds, and test
-parameters that describe them.  The schema loads DBT-2 results so far:
+parameters that describe them.  The schema loads DBT-2 and DBT-5
+results so far:
 
 *fact_build*
     One row for each finished build of any test, with its result and
@@ -275,6 +276,23 @@ parameters that describe them.  The schema loads DBT-2 results so far:
     share of the transaction mix, its average and 90th percentile
     response times, and its rollbacks.
 
+*fact_dbt5_result*
+    One row for each DBT-5 build with a summary, with its throughput in
+    Trade Result transactions per second, its ramp-up time, its
+    measurement interval, and the number of transactions that it
+    completed in that interval.
+
+*fact_dbt5_transaction*
+    One row for each transaction type in each DBT-5 summary, with its
+    minimum, average, 90th percentile, and maximum response times, its
+    count and share of the transaction mix, and its rollbacks, warnings,
+    and invalid results.
+
+*dim_dbt5_config*
+    The number of customers and users of each DBT-5 build.  Only forced
+    builds record the number of initial trade days, so it is empty for
+    polled builds and try builds.
+
 *dim_build_kind*
     Whether a build was started by the poller, by a force scheduler, or
     by ``buildbot try``, and whether it applied a PostgreSQL patch, a DBT
@@ -286,6 +304,10 @@ parameters that describe them.  The schema loads DBT-2 results so far:
     A view of the most recent successful unpatched DBT-2 result for every
     combination of worker, branch, commit, and number of warehouses,
     which are the results that ``tools/report-dbt2.sh`` charts.
+
+*dbt5_latest_unpatched*
+    The same view for DBT-5 results, for every combination of worker,
+    branch, commit, and number of customers.
 
 Create the warehouse database, normally in the same PostgreSQL instance
 as the Buildbot database, and apply the schema once::
