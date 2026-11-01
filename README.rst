@@ -252,6 +252,79 @@ and charts to the current directory::
         BUILDBOTURL=http://perffarm.example.com:8010 \
         PGGITDIR=/path/to/postgres sh tools/report-dbt2.sh
 
+--------------------------
+Loading the data warehouse
+--------------------------
+
+The script ``tools/etl.sh`` copies the results that the Buildbot master
+records into a separate PostgreSQL database that is organized as a star
+schema.  The fact tables hold the measurements, and the dimension tables
+hold the workers, branches, commits, dates, build kinds, and test
+parameters that describe them.  The schema loads DBT-2 results so far:
+
+*fact_build*
+    One row for each finished build of any test, with its result and
+    its run time.
+
+*fact_dbt2_result*
+    One row for each DBT-2 build with a summary, with its throughput in
+    new-order transactions per minute.
+
+*fact_dbt2_transaction*
+    One row for each transaction type in each DBT-2 summary, with its
+    share of the transaction mix, its average and 90th percentile
+    response times, and its rollbacks.
+
+*dim_build_kind*
+    Whether a build was started by the poller, by a force scheduler, or
+    by ``buildbot try``, and whether it applied a PostgreSQL patch, a DBT
+    kit patch, or custom PostgreSQL settings.  The warehouse keeps
+    patched builds, so their results can be compared with unpatched
+    builds of the same commit.
+
+*dbt2_latest_unpatched*
+    A view of the most recent successful unpatched DBT-2 result for every
+    combination of worker, branch, commit, and number of warehouses,
+    which are the results that ``tools/report-dbt2.sh`` charts.
+
+Create the warehouse database, normally in the same PostgreSQL instance
+as the Buildbot database, and apply the schema once::
+
+    createdb perffarm_warehouse
+    psql -d perffarm_warehouse -f warehouse/schema.sql
+
+Each run of the script loads the builds that finished since the
+previous run, so it can be run at any interval, for example from cron.
+A build that is still running is loaded by a later run.  A run that
+starts while another run is loading waits for it to finish.  The script
+reads the log text from the Buildbot database with SQL, so it requires
+the logs to be stored uncompressed, and it stops with an error if a log
+that it needs is compressed.
+
+The script runs ``psql`` with the libpq connection defaults, so set the
+standard libpq environment variables, such as *PGHOST* and *PGUSER*, to
+reach the databases.  These variables also apply:
+
+*SOURCEDB*
+    The Buildbot database, as a database name or a libpq connection
+    string.  The default is *perffarm*.
+
+*WAREHOUSEDB*
+    The warehouse database, as a database name or a libpq connection
+    string.  The default is *perffarm_warehouse*.
+
+*PGGITDIR*
+    A clone of postgres.git, in which the script looks up the commit
+    time of each revision.  The default is ``/usr/local/src/postgres``.
+    The script does not update the clone.  A commit that the clone does
+    not contain gets no commit time, and a later run adds it after the
+    clone has been updated.
+
+For example::
+
+    PGHOST=perffarm.example.com PGGITDIR=/path/to/postgres \
+        sh tools/etl.sh
+
 -----------
 Development
 -----------

@@ -130,3 +130,18 @@ compose environment, set the connection variables to these values::
     PGHOST=localhost PGPORT=5433 PGUSER=buildbot PGPASSWORD=buildbot \
         BUILDBOTURL=http://localhost:8010 PGGITDIR=/path/to/postgres \
         sh tools/report-dbt2.sh
+
+The data warehouse described in ``README.rst`` can be created in the
+same server.  The Buildbot master image contains a bare clone of
+postgres.git at ``/poll-repo``, which holds the commits that the test
+scripts build, so copy it out for the commit times::
+
+    export PGHOST=localhost PGPORT=5433 PGUSER=buildbot \
+        PGPASSWORD=buildbot
+    createdb perffarm_warehouse
+    psql -d perffarm_warehouse -f warehouse/schema.sql
+    docker compose cp master:/poll-repo /tmp/poll-repo
+    PGGITDIR=/tmp/poll-repo sh tools/etl.sh
+
+The warehouse database is stored in the *db* container too, so removing
+that container deletes it.
