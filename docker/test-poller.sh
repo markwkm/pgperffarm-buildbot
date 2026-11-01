@@ -1,8 +1,9 @@
 #!/bin/sh
 # Exercise the git poller against the pinned repository baked into the
 # master image at /poll-repo.  A commit that does not touch src/ must
-# not trigger a build, and a commit that does touch src/ must.  Run
-# from the top of this repository while the compose environment is up.
+# not trigger a build, and a commit that does touch src/ must trigger
+# one build of each test in ${TESTS}.  Run from the top of this
+# repository while the compose environment is up.
 set -e
 
 # Seconds to wait for the poller to notice a ref move.
@@ -59,14 +60,17 @@ echo "PASS: the doc-only commit did not trigger a build"
 echo "advancing master to src/ commit ${COMMIT_SRC}"
 advance "${COMMIT_SRC}"
 wait_for_changes $(( CHANGES0 + 2 ))
+# The scheduler queues one build request for each test's builder.
+REQUESTS2=$(( REQUESTS0 + $(echo "${TESTS}" | wc -w) ))
 SECONDS_WAITED=0
 while [ "${SECONDS_WAITED}" -lt 30 ]; do
-	if [ "$(count buildrequests)" -gt "${REQUESTS0}" ]; then
-		echo "PASS: the src/ commit triggered a build"
+	if [ "$(count buildrequests)" -ge "${REQUESTS2}" ]; then
+		echo "PASS: the src/ commit triggered a build of each of" \
+				"${TESTS}"
 		exit 0
 	fi
 	sleep 5
 	SECONDS_WAITED=$(( SECONDS_WAITED + 5 ))
 done
-echo "FAIL: the src/ commit did not trigger a build"
+echo "FAIL: the src/ commit did not trigger a build of each of ${TESTS}"
 exit 1

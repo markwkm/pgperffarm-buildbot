@@ -1,12 +1,13 @@
 #!/bin/sh
 # Submit a patch with "buildbot try": create a file under src/ on top
-# of a pinned PostgreSQL revision and run dbt2 on worker1 with it.
-# Verify that the requested revision was checked out, that the source
-# step applied the patch, and that the build read its parameters from
-# the worker's test configuration like a polled build.  The try
-# client runs inside the master container so nothing needs to be
-# installed on the host.  Run from the top of this repository while
-# the compose environment is up.
+# of a pinned PostgreSQL revision and run a test on worker1 with it,
+# dbt2 unless the first argument names another test.  Verify that the
+# requested revision was checked out, that the source step applied the
+# patch, and that the build read its parameters from the worker's test
+# configuration like a polled build.  The try client runs inside the
+# master container so nothing needs to be installed on the host.  Run
+# from the top of this repository while the compose environment is
+# up.
 set -e
 
 # shellcheck source=docker/testlib.sh
@@ -15,6 +16,9 @@ set -e
 . ./docker/fixture.sh
 
 wait_api
+
+TEST="${1:-dbt2}"
+force_params "${TEST}" > /dev/null
 
 TRY_USER="${TRY_USER:-try}"
 TRY_PASSWORD="${TRY_PASSWORD:-try}"
@@ -33,7 +37,8 @@ REQUESTS0="$(count buildrequests)"
 docker compose exec -T master sh -c 'cat > /tmp/try.patch' \
 		< "${TESTTMP}/try.patch"
 
-echo "submitting ${PATCHED_FILE} against ${COMMIT_SRC} with try"
+echo "submitting ${PATCHED_FILE} against ${COMMIT_SRC} with try" \
+		"for ${TEST}"
 docker compose exec -T master buildbot try \
 		--connect=pb \
 		--master=localhost:8031 \
@@ -45,7 +50,7 @@ docker compose exec -T master buildbot try \
 		--baserev="${COMMIT_SRC}" \
 		--diff=/tmp/try.patch \
 		--patchlevel=1 \
-		--builder=dbt2-worker1
+		--builder="${TEST}-worker1"
 
 SECONDS_WAITED=0
 while [ "$(count buildrequests)" -le "${REQUESTS0}" ]; do

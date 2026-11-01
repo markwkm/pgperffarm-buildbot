@@ -6,6 +6,8 @@ BUILDBOT_USER="${BUILDBOT_USER:-admin@example.com}"
 BUILDBOT_PASSWORD="${BUILDBOT_PASSWORD:-admin}"
 # Seconds to wait for a build to finish.
 BUILDWAIT="${BUILDWAIT:-3600}"
+# The tests that compose.yaml attaches to every worker.
+TESTS="${TESTS:-dbt2 dbt5}"
 
 TESTTMP="$(mktemp -d)"
 trap 'rm -rf "${TESTTMP}"' EXIT
@@ -32,6 +34,38 @@ wait_api()
 		sleep 5
 		SECONDS_WAITED=$(( SECONDS_WAITED + 5 ))
 	done
+}
+
+# Print, as a JSON object, the force scheduler parameters that keep a
+# build of test ${1} short.  Fail for a test without parameters.
+force_params()
+{
+	case "${1}" in
+	(dbt2)
+		cat <<-'EOF'
+		{"warehouses": 1,
+		 "duration": 60,
+		 "connection_delay": 1,
+		 "connections_per_processor": 1,
+		 "parallelism": 4,
+		 "terminal_limit": 4}
+		EOF
+		;;
+	(dbt5)
+		cat <<-'EOF'
+		{"customers": 1000,
+		 "duration": 60,
+		 "connection_delay": 1,
+		 "initial_trade_days": 1,
+		 "parallelism": 2,
+		 "users": 1}
+		EOF
+		;;
+	(*)
+		echo "FAIL: no force parameters for test ${1}" >&2
+		exit 1
+		;;
+	esac
 }
 
 # Print the total number of records of an API collection.

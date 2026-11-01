@@ -53,11 +53,21 @@ command, run::
 
 It builds the images, starts the environment, waits for the workers
 to connect, runs all of the test scripts described below, and waits
-for every triggered build to finish.  Expect several PostgreSQL
+for every triggered build to finish.  It runs the forced revision,
+patch submission, and buildbot try tests once for dbt2 and once for
+dbt5, and then the git poller test once.  Expect several PostgreSQL
 builds' worth of run time.
 
 Each test script can also be run by itself against an environment that
-is already running.
+is already running.  The forced revision, patch submission, and
+buildbot try scripts test dbt2 by default.  Give the test name as the
+first argument to test another one, for example::
+
+    sh docker/test-force.sh dbt5
+
+The forced builds use short runs: for dbt2, one warehouse, and for
+dbt5, 1000 customers, 1 user, and 1 day of initial trades.  The
+``force_params`` function in ``docker/testlib.sh`` holds these values.
 
 Testing the git poller
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -73,8 +83,10 @@ commits with ``git update-ref`` and no network access::
 
 The script advances the master branch to a commit that does not touch
 ``src/`` and verifies that no build is triggered, then to a commit that
-does and verifies that one is.  Since the commits are real postgres.git
-commits, the triggered build can run to completion.  Note the poller
+does and verifies that it queues one build of each test, dbt2 and
+dbt5.  The *TESTS* environment variable lists the tests that the script
+expects.  Since the commits are real postgres.git commits, the
+triggered builds can run to completion.  Note the poller
 copies the repository into its own working directory on the first poll
 after the Buildbot master container is created.
 
@@ -85,7 +97,7 @@ To verify that forced builds test the requested commit, run::
 
     sh docker/test-force.sh
 
-The script forces dbt2 builds of two specific revisions, the pinned
+The script forces builds of two specific revisions, the pinned
 baseline on worker1 and the poller test's ``src/`` commit on worker2,
 waits for both builds to finish, and checks that each build's
 got_revision property records the requested revision.  The two
@@ -99,7 +111,7 @@ To verify the force upload parameters, run::
 
     sh docker/test-patch.sh
 
-The script forces a dbt2 build on worker1 that carries a PostgreSQL
+The script forces a build on worker1 that carries a PostgreSQL
 patch, a DBT kit patch, and a ``work_mem`` override, then verifies
 that both patches applied and that the override shows up in the
 captured ``pg_settings`` output.

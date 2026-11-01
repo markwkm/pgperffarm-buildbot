@@ -33,9 +33,11 @@ print(sum(1 for w in workers if w['connected_to']))" \
 done
 echo "workers connected"
 
-sh docker/test-force.sh
-sh docker/test-patch.sh
-sh docker/test-try.sh
+for TEST in ${TESTS}; do
+	sh docker/test-force.sh "${TEST}"
+	sh docker/test-patch.sh "${TEST}"
+	sh docker/test-try.sh "${TEST}"
+done
 sh docker/test-poller.sh
 
 # The poller test only asserts that a build was triggered; wait for

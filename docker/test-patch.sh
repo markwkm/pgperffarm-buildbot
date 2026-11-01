@@ -1,15 +1,19 @@
 #!/bin/sh
-# Force a dbt2 build on worker1 with an uploaded PostgreSQL patch, a
-# DBT kit patch, and custom PostgreSQL configuration overrides, then
-# verify the patches were applied and that the configuration reached
-# the running server.  Run from the top of this repository while the
-# compose environment is up.
+# Force a build of a test, dbt2 unless the first argument names another
+# test, on worker1 with an uploaded PostgreSQL patch, a DBT kit patch,
+# and custom PostgreSQL configuration overrides, then verify the
+# patches were applied and that the configuration reached the running
+# server.  Run from the top of this repository while the compose
+# environment is up.
 set -e
 
 # shellcheck source=docker/testlib.sh
 . ./docker/testlib.sh
 
 wait_api
+
+TEST="${1:-dbt2}"
+force_params "${TEST}" > "${TESTTMP}/params.json"
 
 cat > "${TESTTMP}/postgresql.patch" <<'EOF'
 --- /dev/null
@@ -36,20 +40,16 @@ def b64(name):
     with open(f"{tmp}/{name}", 'rb') as f:
         return base64.b64encode(f.read()).decode()
 
-params = {
+with open(f"{tmp}/params.json") as f:
+    params = json.load(f)
+params.update({
     "reason": "patch submission test",
     "branch": "master",
-    "warehouses": 1,
-    "duration": 60,
-    "connection_delay": 1,
-    "connections_per_processor": 1,
-    "parallelism": 4,
-    "terminal_limit": 4,
     "postgresql.patch": b64('postgresql.patch'),
     "dbt.patch": b64('dbt.patch'),
     "custom_postgresql.conf":
         "# appended by the docker test environment\nwork_mem = 8MB\n",
-}
+})
 with open(f"{tmp}/force.json", 'w') as f:
     json.dump({"jsonrpc": "2.0", "method": "force", "id": 1,
                "params": params}, f)
@@ -57,10 +57,10 @@ PYEOF
 
 bb_login
 
-echo "forcing a patched build on worker1"
+echo "forcing a patched ${TEST} build on worker1"
 BRID="$(curl -s -b "${COOKIES}" -H 'Content-Type: application/json' \
 		--data @"${TESTTMP}/force.json" \
-		"${BUILDBOTURL}/api/v2/forceschedulers/run-dbt2-worker1" \
+		"${BUILDBOTURL}/api/v2/forceschedulers/run-${TEST}-worker1" \
 		| python3 -c \
 		"import json, sys
 result = json.load(sys.stdin)['result']
