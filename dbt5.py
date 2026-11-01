@@ -13,6 +13,9 @@ CUSTOMERS = f"$(grep -i ^customers {CMD})"
 DURATION = f"$(grep -i ^duration {CMD})"
 PARALLELISM = f"$(grep -i ^parallelism {CMD})"
 USERS = f"$(grep -i ^users {CMD})"
+# Fall back to the kit's default of 300 days when the worker's test
+# configuration does not set initial_trade_days.
+TRADE_DAYS = f"$(grep -i ^initial_trade_days {CMD} | grep . || echo 300)"
 RAMPUP = f"$(( ($(grep -i ^rampup {CMD})  * 1000) / {USERS} ))"
 
 DBT5PROPERTIES = [
@@ -32,6 +35,12 @@ DBT5PROPERTIES = [
             name="connection_delay",
             label="Seconds between starting users",
             default=1,
+            required=True,
+            ),
+        util.IntParameter(
+            name="initial_trade_days",
+            label="Days of initial trades",
+            default=300,
             required=True,
             ),
         util.IntParameter(
@@ -109,6 +118,7 @@ DBT5STEPS = general.CLEANUP + \
                     "-l CUSTOM "
                     f"--parallelism {PARALLELISM} "
                     f"-t {CUSTOMERS} "
+                    f"-w {TRADE_DAYS} "
                     "--tpcetools=%(prop:builddir)s/../egen "
                     "pgsql"
                     ),
@@ -132,6 +142,7 @@ DBT5STEPS = general.CLEANUP + \
                     "-l CUSTOM "
                     "--parallelism=%(prop:parallelism)s "
                     "-t %(prop:customers)s "
+                    "-w %(prop:initial_trade_days)s "
                     "--tpcetools=%(prop:builddir)s/../egen "
                     "pgsql"
                     ),
@@ -179,6 +190,7 @@ DBT5STEPS = general.CLEANUP + \
                     f"-s {RAMPUP} "
                     f"-t {CUSTOMERS} "
                     f"-u {USERS} "
+                    f"-w {TRADE_DAYS} "
                     "pgsql %(prop:builddir)s/results"
                     ),
                 ],
@@ -203,6 +215,7 @@ DBT5STEPS = general.CLEANUP + \
                     "-s $(( %(prop:connection_delay)s * 1000 )) "
                     "-t %(prop:customers)s "
                     "-u %(prop:users)s "
+                    "-w %(prop:initial_trade_days)s "
                     "pgsql %(prop:builddir)s/results"
                     ),
                 ],
