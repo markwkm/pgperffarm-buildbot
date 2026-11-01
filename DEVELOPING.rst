@@ -32,6 +32,16 @@ Each build clones and compiles PostgreSQL from source, so the first
 build on each worker takes a while.  The worker image's *WORKER_REF*
 build argument pins the pgperffarm-worker revision being tested.
 
+Each worker runs the dbt2 and dbt5 tests.  The dbt3 and dbt7 tests are
+not configured, because they need TPC tools that cannot be
+redistributed.  The DBT-5 kit includes a copy of the TPC-E Tools, so the
+worker image builds them from the kit revision that its *DBT5_REF*
+build argument names, by default the v0.11.0 tag.  The dbt5 builds
+themselves still clone the kit's main branch.  The worker's DBT-5 test
+configuration uses the smallest database that the kit accepts: 1000
+customers, 1 user, and 1 day of initial trades.  The TPC-E Tools reject
+0 days of initial trades.
+
 ----------------------
 Running the test suite
 ----------------------

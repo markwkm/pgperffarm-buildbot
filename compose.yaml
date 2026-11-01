@@ -43,9 +43,11 @@ services:
       # Name the driver the master image installs.  For a plain
       # postgresql:// address, SQLAlchemy 2.1 loads psycopg 3 instead.
       DB_URL: postgresql+psycopg2://buildbot:buildbot@db/perffarm
-      # Tests attached to every worker; only dbt2 runs without the
-      # non-redistributable TPC tools.
-      TESTS: dbt2
+      # Tests attached to every worker.  dbt3 and dbt7 are left out
+      # because they need the TPC tools, which cannot be
+      # redistributed.  The worker image builds the TPC-E Tools for
+      # dbt5 from the DBT-5 kit's copy.
+      TESTS: dbt2 dbt5
       WORKER_NAMES: worker1 worker2
       WORKER_PASSWORD: secret
       # The master image bakes a clone of postgres.git at /poll-repo,
